@@ -2,8 +2,27 @@ openapi: 3.0.3
 info:
   title: Chat Platform API
   version: "1.0.0"
+  description: |-
+    API para plataforma de chat multi-tenant. Endpoints para criar sessões de chat,
+    enviar mensagens via REST, integrar pagamentos (Stripe) e gerenciar chaves por tenant.
 servers:
   - url: https://api.yourdomain.com/v1
+    description: Production server
+  - url: https://stg.api.yourdomain.com/v1
+    description: Staging server
+  - url: http://localhost:3000/v1
+    description: Local development
+tags:
+  - name: chat
+    description: Endpoints para sessões de chat e mensagens
+  - name: billing
+    description: Checkout e webhooks de pagamentos
+  - name: tenants
+    description: Gerenciamento de tenants e suas chaves
+  - name: health
+    description: Health checks
+  - name: webhooks
+    description: Recebimento de eventos externos (Stripe, PayPal)
 paths:
   /chat/session:
     post:
@@ -16,26 +35,47 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                tenant_id:
-                  type: string
-                metadata:
-                  type: object
+              $ref: '#/components/schemas/CreateSessionRequest'
+            examples:
+              basic:
+                summary: Exemplo de criação de sessão
+                value:
+                  tenant_id: "6fa85f64-5717-4562-b3fc-2c963f66afa6"
+                  metadata: { "customer_email": "user@example.com" }
       responses:
         '200':
-          description: sessão criada
+          description: Sessão criada com sucesso
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  session_id:
-                    type: string
-                  websocket_url:
-                    type: string
-                  token:
-                    type: string
+                $ref: '#/components/schemas/ChatSession'
+              examples:
+                success:
+                  value:
+                    session_id: "sess_01F8Z8XKJ2V4P0"
+                    websocket_url: "wss://ws.yourdomain.com/v1/socket"
+                    token: "sess_01F8Z8XKJ2V4P0"
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+  /chat/session/{session_id}:
+    get:
+      summary: Recuperar dados da sessão
+      tags: [chat]
+      parameters:
+        - $ref: '#/components/parameters/session_id'
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: Dados da sessão
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ChatSession'
+        '404':
+          $ref: '#/components/responses/NotFound'
   /chat/message:
     post:
       summary: Enviar mensagem (REST)
@@ -47,67 +87,272 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                session_id:
-                  type: string
-                message:
-                  type: string
-                metadata:
-                  type: object
+              $ref: '#/components/schemas/CreateMessageRequest'
+            examples:
+              customer_message:
+                value:
+                  session_id: "sess_01F8Z8XKJ2V4P0"
+                  message: "Olá, preciso de ajuda com minha conta"
       responses:
         '200':
-          description: mensagem processada
-  /payments/webhook:
+          description: Mensagem processada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+  /billing/create-checkout:
     post:
-      summary: Webhook de pagamentos (Stripe/PayPal)
+      summary: Criar sessão de checkout (Stripe)
       tags: [billing]
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/CheckoutRequest'
+            examples:
+              monthly_plan:
+                value:
+                  tenant_id: "6fa85f64-5717-4562-b3fc-2c963f66afa6"
+                  plan_id: "plan_monthly_basic"
       responses:
         '200':
-          description: evento recebido
+          description: URL do checkout criado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/CheckoutResponse'
+  /payments/webhook:
+    post:
+      summary: Webhook de pagamentos (Stripe)
+      tags: [webhooks]
+      description: |-
+        Recebe eventos do provedor de pagamentos (ex.: Stripe). Configure o webhook
+        no dashboard do provedor e defina o segredo para validação de assinatura.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              oneOf:
+                - $ref: '#/components/schemas/StripeCheckoutSessionEvent'
+                - $ref: '#/components/schemas/StripeInvoiceEvent'
+            examples:
+              checkout_completed:
+                summary: checkout.session.completed (Stripe)
+                value:
+                  type: "checkout.session.completed"
+                  data:
+                    object:
+                      id: "cs_test_123"
+                      amount_total: 1999
+                      currency: "usd"
+                      metadata: { tenant_id: "6fa85f64-5717-4562-b3fc-2c963f66afa6" }
+      responses:
+        '200':
+          description: Evento recebido
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  received:
+                    type: boolean
+        '400':
+          $ref: '#/components/responses/BadRequest'
   /tenants/{tenant_id}/keys:
     get:
       summary: Listar chaves do tenant
       tags: [tenants]
       parameters:
-        - in: path
-          name: tenant_id
+        - name: tenant_id
+          in: path
+          required: true
           schema:
             type: string
-          required: true
       security:
-        - ApiKeyAuth: []
+        - BearerAuth: []
       responses:
         '200':
-          description: lista de chaves
-  /billing/create-checkout:
-    post:
-      summary: Criar checkout (Stripe)
-      tags: [billing]
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              properties:
-                tenant_id:
-                  type: string
-                plan_id:
-                  type: string
-      responses:
-        '200':
-          description: URL do checkout
+          description: Lista de chaves
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/TenantKey'
 components:
   securitySchemes:
     ApiKeyAuth:
       type: apiKey
       in: header
       name: Authorization
-  schemas: {}
+      description: 'Chave de API do tenant: `Authorization: ApiKey {key}`'
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+      description: 'JWT para endpoints de administração/console'
+  parameters:
+    session_id:
+      name: session_id
+      in: path
+      required: true
+      schema:
+        type: string
+  responses:
+    BadRequest:
+      description: Requisição inválida
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            missing_field:
+              value:
+                code: 400
+                message: "campo obrigatório ausente: tenant_id"
+    Unauthorized:
+      description: Não autorizado
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+          examples:
+            invalid_key:
+              value:
+                code: 401
+                message: "chave inválida ou ausente"
+    NotFound:
+      description: Recurso não encontrado
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/ErrorResponse'
+  schemas:
+    CreateSessionRequest:
+      type: object
+      required: [tenant_id]
+      properties:
+        tenant_id:
+          type: string
+          description: UUID do tenant
+        metadata:
+          type: object
+          description: Dados opcionais do cliente (email, name, context)
+    ChatSession:
+      type: object
+      properties:
+        session_id:
+          type: string
+        websocket_url:
+          type: string
+        token:
+          type: string
+    CreateMessageRequest:
+      type: object
+      required: [session_id, message]
+      properties:
+        session_id:
+          type: string
+        message:
+          type: string
+        metadata:
+          type: object
+    Message:
+      type: object
+      properties:
+        message_id:
+          type: string
+        session_id:
+          type: string
+        sender_type:
+          type: string
+          description: customer | agent | system
+        content:
+          type: string
+        metadata:
+          type: object
+        created_at:
+          type: string
+          format: date-time
+    TenantKey:
+      type: object
+      properties:
+        id:
+          type: string
+        scopes:
+          type: array
+          items:
+            type: string
+        revoked_at:
+          type: string
+          format: date-time
+    CheckoutRequest:
+      type: object
+      required: [tenant_id, plan_id]
+      properties:
+        tenant_id:
+          type: string
+        plan_id:
+          type: string
+        success_url:
+          type: string
+        cancel_url:
+          type: string
+    CheckoutResponse:
+      type: object
+      properties:
+        checkout_url:
+          type: string
+        checkout_id:
+          type: string
+    ErrorResponse:
+      type: object
+      properties:
+        code:
+          type: integer
+        message:
+          type: string
+    StripeCheckoutSessionEvent:
+      type: object
+      properties:
+        type:
+          type: string
+          example: "checkout.session.completed"
+        data:
+          type: object
+          properties:
+            object:
+              type: object
+              properties:
+                id:
+                  type: string
+                amount_total:
+                  type: integer
+                currency:
+                  type: string
+                metadata:
+                  type: object
+    StripeInvoiceEvent:
+      type: object
+      properties:
+        type:
+          type: string
+          example: "invoice.payment_succeeded"
+        data:
+          type: object
+          properties:
+            object:
+              type: object
+              properties:
+                id:
+                  type: string
+                amount_paid:
+                  type: integer
+                currency:
+                  type: string
+                metadata:
+                  type: object
