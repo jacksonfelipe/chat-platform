@@ -7,7 +7,30 @@ on:
     branches: [ main ]
 
 jobs:
-  build:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+      - name: Install dependencies
+        run: npm ci
+      - name: Lint
+        run: npm run lint
+      - name: Run migrations (unit)
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/chat_platform_test
+          NODE_ENV: test
+        run: npm run migrate
+      - name: Run unit tests
+        env:
+          DATABASE_URL: postgresql://postgres:postgres@localhost:5432/chat_platform_test
+          NODE_ENV: test
+        run: npm test
+
+  integration:
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -19,6 +42,11 @@ jobs:
         ports: ['5432:5432']
         options: >-
           --health-cmd "pg_isready -U postgres" --health-interval 10s --health-timeout 5s --health-retries 5
+      redis:
+        image: redis:7
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping" --health-interval 10s --health-timeout 5s --health-retries 5
 
     steps:
       - uses: actions/checkout@v4
@@ -28,16 +56,34 @@ jobs:
           node-version: 18
       - name: Install dependencies
         run: npm ci
-      - name: Lint
-        run: npm run lint
-      - name: Run migrations
+      - name: Run migrations (integration)
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/chat_platform_test
+          REDIS_URL: redis://localhost:6379
+          # Ensure tests in integration job use real Redis client (force real)
+          FORCE_REAL_REDIS: '1'
+          NODE_ENV: test
         run: npm run migrate
-      - name: Run tests
+      - name: Run integration tests
         env:
           DATABASE_URL: postgresql://postgres:postgres@localhost:5432/chat_platform_test
+          REDIS_URL: redis://localhost:6379
+          # Force using real Redis client in test environment
+          FORCE_REAL_REDIS: '1'
+          NODE_ENV: test
         run: npm test
+
+  build:
+    runs-on: ubuntu-latest
+    needs: [unit, integration]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Use Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 18
+      - name: Install dependencies
+        run: npm ci
       - name: Build Docker image
         run: docker build -t ${{ secrets.DOCKER_REGISTRY_USERNAME }}/chat-platform:${{ github.sha }} .
       - name: Push to registry

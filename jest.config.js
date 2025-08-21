@@ -8,5 +8,6 @@ module.exports = {
   transform: {
     '^.+\\.(ts|tsx)$': ['ts-jest', { tsconfig: '<rootDir>/backend/tsconfig.json' }]
   },
-  moduleDirectories: ['node_modules', '<rootDir>/backend/node_modules']
+  moduleDirectories: ['node_modules', '<rootDir>/backend/node_modules'],
+  globalTeardown: '<rootDir>/backend/jest.teardown.js'
 };

@@ -32,4 +32,32 @@ $ git push -u origin main
 
 Segredos:
 - NÃO commit suas chaves. Use GitHub Secrets para CI ou .env no servidor.
+
+## Required repository Secrets (for production workflows)
+
+The `inject-env.yml` workflow builds a `.env.production` file from repository secrets. You must add the following Secrets under **Settings → Secrets → Actions**:
+
+- `DB_PASS` - Postgres password used by the production DB
+- `JWT_SECRET` - JWT signing secret
+- `STRIPE_SECRET_KEY` - Stripe secret key (live)
+- `STRIPE_WEBHOOK_SECRET` - Stripe webhook signing secret
+- `SENDGRID_API_KEY` - SendGrid API key
+- `BILLING_NOTIFY_EMAIL` - Email to receive billing notifications
+- `NOTIFY_FROM` - From address for notification emails
+- `MINIO_ROOT_USER` - MinIO root user (if using MinIO in production)
+- `MINIO_ROOT_PASSWORD` - MinIO root password
+
+Note: The workflow will fail if the secrets are not provided. Do not store secret values in repository files.
+
+## Backups and migration safety
+
+- Always take a backup before running migrations in production. Use the `PG backup` workflow (`.github/workflows/pg_backup.yml`) to create a dump and download the artifact.
+- Verify the backup using `scripts/backup-check.sh`.
+- Migrations should be applied in a controlled window with rollback instructions prepared. Keep migration scripts reversible where possible and test restores periodically.
+
+Example rollback checklist:
+1. Create backup (pg_dump) and verify artifact.
+2. Run migration in staging and validate.
+3. Apply migration to production during maintenance window.
+4. If migration fails, run the rollback migration script (if available) or restore from backup and retry.
 ```

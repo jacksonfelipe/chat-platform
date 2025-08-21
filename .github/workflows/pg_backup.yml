@@ -1,0 +1,33 @@
+name: PG backup
+
+on:
+  workflow_dispatch:
+
+jobs:
+  pg_dump:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Run pg_dump and upload artifact
+        env:
+          PGHOST: ${{ secrets.PGHOST }}
+          PGPORT: ${{ secrets.PGPORT }}
+          PGUSER: ${{ secrets.PGUSER }}
+          PGPASSWORD: ${{ secrets.PGPASSWORD }}
+          PGDATABASE: ${{ secrets.PGDATABASE }}
+        run: |
+          export PGPASSWORD="$PGPASSWORD"
+          TIMESTAMP=$(date -u +"%Y%m%dT%H%M%SZ")
+          FILENAME="pg_backup_${TIMESTAMP}.sql"
+          pg_dump -h "$PGHOST" -p "$PGPORT" -U "$PGUSER" -Fc -f "$FILENAME" "$PGDATABASE"
+          ls -lh "$FILENAME"
+          echo "Uploading artifact $FILENAME"
+          mkdir -p backups
+          mv "$FILENAME" backups/
+      - name: Upload backup artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pg-backup
+          path: backups/
