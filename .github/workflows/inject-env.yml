@@ -1,0 +1,57 @@
+name: Inject production env
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  inject-env:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Create production .env file from secrets
+        run: |
+          cat > .env.production <<'EOF'
+          NODE_ENV=production
+          DB_TYPE=postgres
+          DATABASE_URL=postgresql://postgres:${{ secrets.DB_PASS }}@postgres:5432/chat_platform
+          DB_HOST=postgres
+          DB_PORT=5432
+          DB_USER=postgres
+          DB_PASS=${{ secrets.DB_PASS }}
+          DB_NAME=chat_platform
+
+          PORT=3000
+          HOST=0.0.0.0
+          JWT_SECRET=${{ secrets.JWT_SECRET }}
+          WS_URL=wss://your-production-domain
+
+          STRIPE_SECRET_KEY=${{ secrets.STRIPE_SECRET_KEY }}
+          STRIPE_WEBHOOK_SECRET=${{ secrets.STRIPE_WEBHOOK_SECRET }}
+
+          SENDGRID_API_KEY=${{ secrets.SENDGRID_API_KEY }}
+          BILLING_NOTIFY_EMAIL=${{ secrets.BILLING_NOTIFY_EMAIL }}
+          NOTIFY_FROM=${{ secrets.NOTIFY_FROM }}
+
+          REDIS_URL=redis://redis:6379
+
+          MINIO_ENDPOINT=http://minio:9000
+          MINIO_ROOT_USER=${{ secrets.MINIO_ROOT_USER }}
+          MINIO_ROOT_PASSWORD=${{ secrets.MINIO_ROOT_PASSWORD }}
+
+          LOG_LEVEL=info
+          EOF
+
+      - name: Upload .env.production artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: env-production
+          path: .env.production
+
+      - name: Output note
+        run: |
+          echo "Created .env.production from repository secrets and uploaded as artifact 'env-production'."
+          echo "Configure repository Secrets in Settings → Secrets and use this workflow or extend it for deployment."

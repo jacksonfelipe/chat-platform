@@ -1,0 +1,83 @@
+name: Create milestones and issues for MVP
+
+on:
+  workflow_dispatch:
+
+jobs:
+  create-milestones-issues:
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Create milestones and issues
+        uses: actions/github-script@v6
+        with:
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+
+            const milestones = [
+              {
+                title: 'Foundation - OpenAPI / SQL / Docker / Webhook',
+                description: 'Deliver OpenAPI spec, SQL schema + TypeORM migrations, docker-compose for local dev, and Stripe webhook handler.'
+              },
+              {
+                title: 'MVP - Chat, Auth, Billing, Admin',
+                description: 'Implement auth (JWT), tenant management, chat API + WebSocket (Socket.IO) with Redis adapter, billing checkout and webhook activation, and a basic admin panel.'
+              },
+              {
+                title: 'Hardening & Docs',
+                description: 'Security, secrets strategy, CI/CD, monitoring, and public developer documentation.'
+              }
+            ];
+
+            // create or get milestones
+            const createdMilestones = {};
+            for (const m of milestones) {
+              core.info(`Creating milestone: ${m.title}`);
+              const res = await github.rest.issues.createMilestone({ owner, repo, title: m.title, state: 'open', description: m.description });
+              createdMilestones[m.title] = res.data.number;
+            }
+
+            // Issues for Foundation
+            const foundationIssues = [
+              { title: 'OpenAPI spec: public REST surface', body: 'Complete and publish the OpenAPI (openapi.yaml) covering auth, chat, tenants and billing.' },
+              { title: 'SQL schema & TypeORM migrations', body: 'Finalize schema.sql and generate TypeORM migrations. Ensure seeds for admin and plans.' },
+              { title: 'Local dev docker-compose', body: 'Provide docker-compose with app, postgres, redis, minio and reverse proxy. Include healthchecks and docs.' },
+              { title: 'Stripe webhook handler', body: 'Implement webhook verification and tenant activation logic; add tests.' },
+              { title: 'Run instructions & README updates', body: 'Add docs to start the stack locally and run tests.' }
+            ];
+
+            // Issues for MVP
+            const mvpIssues = [
+              { title: 'Auth: register/login + JWT', body: 'Implement user register and login flows with JWT tokens and password hashing.' },
+              { title: 'Tenant management & API keys', body: 'Create endpoints to manage tenants and issue API keys with scopes/limits.' },
+              { title: 'Chat API + WebSocket (Socket.IO) with Redis adapter', body: 'REST endpoints for chat history and a WebSocket server for realtime with Redis adapter.' },
+              { title: 'Billing: checkout integration and activation flow', body: 'Integrate Stripe checkout, handle success/cancel and activate tenants on webhook.' },
+              { title: 'Basic admin panel or API', body: 'Expose admin endpoints (or minimal UI) to manage tenants, users and plans.' }
+            ];
+
+            // Issues for Hardening
+            const hardeningIssues = [
+              { title: 'Security review & secrets management', body: 'Audit code for secrets, add .env.production plan and recommend secret storage (Vault, GitHub Secrets).' },
+              { title: 'CI/CD pipeline and production manifests', body: 'Add GitHub Actions workflows for build/test and deployment; provide Docker/K8s manifests.' },
+              { title: 'Monitoring & logging', body: 'Add application metrics, error reporting and logging setup.' },
+              { title: 'Public docs & developer examples', body: 'Prepare docs, examples and a quickstart for integrators.' }
+            ];
+
+            async function createIssues(list, milestoneTitle) {
+              const milestoneNumber = createdMilestones[milestoneTitle];
+              for (const it of list) {
+                core.info(`Creating issue: ${it.title} -> milestone ${milestoneTitle}`);
+                await github.rest.issues.create({ owner, repo, title: it.title, body: it.body, milestone: milestoneNumber, labels: ['mvp'] });
+              }
+            }
+
+            await createIssues(foundationIssues, milestones[0].title);
+            await createIssues(mvpIssues, milestones[1].title);
+            await createIssues(hardeningIssues, milestones[2].title);
+
+            return `Created ${foundationIssues.length + mvpIssues.length + hardeningIssues.length} issues across ${milestones.length} milestones.`;

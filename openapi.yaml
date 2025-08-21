@@ -2,8 +2,139 @@ openapi: 3.0.3
 info:
   title: Chat Platform API
   version: "1.0.0"
+  description: |
+    API para gerenciamento de tenants, sessões de chat (REST + WebSocket), faturamento e webhooks de pagamento.
 servers:
   - url: https://api.yourdomain.com/v1
+    description: Production server
+  - url: http://localhost:3000/v1
+    description: Local development
+tags:
+  - name: chat
+    description: Endpoints de criação de sessão e envio de mensagens
+  - name: tenants
+    description: Gerenciamento de tenants e chaves de API
+  - name: billing
+    description: Pagamentos e webhooks (Stripe)
+  - name: auth
+    description: Autenticação
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: Authorization
+      description: 'Use: "Authorization: ApiKey <key>"'
+    BearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  schemas:
+    Error:
+      type: object
+      properties:
+        code:
+          type: string
+          example: INVALID_TENANT
+        message:
+          type: string
+          example: Tenant not found
+    SessionRequest:
+      type: object
+      required: [tenant_id]
+      properties:
+        tenant_id:
+          type: string
+          example: tenant_abc123
+        metadata:
+          type: object
+          additionalProperties: true
+          example:
+            topic: support
+    SessionResponse:
+      type: object
+      properties:
+        session_id:
+          type: string
+          example: sess_01F...
+        websocket_url:
+          type: string
+          example: wss://api.yourdomain.com/v1/ws?token=...
+        token:
+          type: string
+          example: eyJhbGciOi...
+    MessageRequest:
+      type: object
+      required: [session_id, message]
+      properties:
+        session_id:
+          type: string
+        message:
+          type: string
+        metadata:
+          type: object
+          additionalProperties: true
+    MessageResponse:
+      type: object
+      properties:
+        status:
+          type: string
+          example: ok
+        id:
+          type: string
+          example: msg_01F...
+    Tenant:
+      type: object
+      properties:
+        id:
+          type: string
+        name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    ApiKey:
+      type: object
+      properties:
+        key_id:
+          type: string
+        name:
+          type: string
+        created_at:
+          type: string
+          format: date-time
+    Plan:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        seat_limit:
+          type: integer
+        price:
+          type: number
+          format: float
+    CheckoutRequest:
+      type: object
+      required: [tenant_id, plan_id]
+      properties:
+        tenant_id:
+          type: string
+        plan_id:
+          type: string
+    WebhookEvent:
+      type: object
+      description: Payload genérico recebido do Stripe
+      additionalProperties: true
+  parameters:
+    tenantId:
+      name: tenant_id
+      in: path
+      required: true
+      schema:
+        type: string
+      description: ID do tenant
 paths:
   /chat/session:
     post:
@@ -16,26 +147,20 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                tenant_id:
-                  type: string
-                metadata:
-                  type: object
+              $ref: '#/components/schemas/SessionRequest'
       responses:
         '200':
           description: sessão criada
           content:
             application/json:
               schema:
-                type: object
-                properties:
-                  session_id:
-                    type: string
-                  websocket_url:
-                    type: string
-                  token:
-                    type: string
+                $ref: '#/components/schemas/SessionResponse'
+        '400':
+          description: Requisição inválida
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /chat/message:
     post:
       summary: Enviar mensagem (REST)
@@ -47,49 +172,76 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                session_id:
-                  type: string
-                message:
-                  type: string
-                metadata:
-                  type: object
+              $ref: '#/components/schemas/MessageRequest'
       responses:
         '200':
           description: mensagem processada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MessageResponse'
+        '401':
+          description: Unauthorized
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /payments/webhook:
     post:
-      summary: Webhook de pagamentos (Stripe/PayPal)
+      summary: Webhook de pagamentos (Stripe)
       tags: [billing]
+      description: Recebe eventos do Stripe (verificar assinatura no header "Stripe-Signature").
+      parameters:
+        - name: Stripe-Signature
+          in: header
+          required: true
+          schema:
+            type: string
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/WebhookEvent'
       responses:
         '200':
           description: evento recebido
+        '400':
+          description: assinatura inválida ou payload inválido
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
   /tenants/{tenant_id}/keys:
     get:
       summary: Listar chaves do tenant
       tags: [tenants]
       parameters:
-        - in: path
-          name: tenant_id
-          schema:
-            type: string
-          required: true
+        - $ref: '#/components/parameters/tenantId'
       security:
         - ApiKeyAuth: []
       responses:
         '200':
           description: lista de chaves
-  /billing/create-checkout:
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/ApiKey'
+        '404':
+          description: tenant não encontrado
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
     post:
-      summary: Criar checkout (Stripe)
-      tags: [billing]
+      summary: Criar nova chave de API para o tenant
+      tags: [tenants]
+      parameters:
+        - $ref: '#/components/parameters/tenantId'
+      security:
+        - ApiKeyAuth: []
       requestBody:
         required: true
         content:
@@ -97,17 +249,81 @@ paths:
             schema:
               type: object
               properties:
-                tenant_id:
+                name:
                   type: string
-                plan_id:
-                  type: string
+      responses:
+        '201':
+          description: chave criada
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKey'
+        '400':
+          description: invalido
+  /billing/create-checkout:
+    post:
+      summary: Criar checkout (Stripe)
+      tags: [billing]
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CheckoutRequest'
       responses:
         '200':
           description: URL do checkout
-components:
-  securitySchemes:
-    ApiKeyAuth:
-      type: apiKey
-      in: header
-      name: Authorization
-  schemas: {}
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  url:
+                    type: string
+                    example: https://checkout.stripe.com/pay/cs_test_...
+        '400':
+          description: invalid request
+  /auth/login:
+    post:
+      summary: Autenticar usuário para painel / emitir JWT
+      tags: [auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [email, password]
+              properties:
+                email:
+                  type: string
+                  format: email
+                password:
+                  type: string
+      responses:
+        '200':
+          description: token JWT
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  token:
+                    type: string
+        '401':
+          description: credenciais inválidas
+  /plans:
+    get:
+      summary: Listar planos disponíveis
+      tags: [billing]
+      responses:
+        '200':
+          description: lista de planos
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Plan'
