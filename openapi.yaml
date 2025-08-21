@@ -1,0 +1,113 @@
+openapi: 3.0.3
+info:
+  title: Chat Platform API
+  version: "1.0.0"
+servers:
+  - url: https://api.yourdomain.com/v1
+paths:
+  /chat/session:
+    post:
+      summary: Iniciar sessão de chat
+      tags: [chat]
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                tenant_id:
+                  type: string
+                metadata:
+                  type: object
+      responses:
+        '200':
+          description: sessão criada
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  session_id:
+                    type: string
+                  websocket_url:
+                    type: string
+                  token:
+                    type: string
+  /chat/message:
+    post:
+      summary: Enviar mensagem (REST)
+      tags: [chat]
+      security:
+        - ApiKeyAuth: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                session_id:
+                  type: string
+                message:
+                  type: string
+                metadata:
+                  type: object
+      responses:
+        '200':
+          description: mensagem processada
+  /payments/webhook:
+    post:
+      summary: Webhook de pagamentos (Stripe/PayPal)
+      tags: [billing]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: evento recebido
+  /tenants/{tenant_id}/keys:
+    get:
+      summary: Listar chaves do tenant
+      tags: [tenants]
+      parameters:
+        - in: path
+          name: tenant_id
+          schema:
+            type: string
+          required: true
+      security:
+        - ApiKeyAuth: []
+      responses:
+        '200':
+          description: lista de chaves
+  /billing/create-checkout:
+    post:
+      summary: Criar checkout (Stripe)
+      tags: [billing]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                tenant_id:
+                  type: string
+                plan_id:
+                  type: string
+      responses:
+        '200':
+          description: URL do checkout
+components:
+  securitySchemes:
+    ApiKeyAuth:
+      type: apiKey
+      in: header
+      name: Authorization
+  schemas: {}
