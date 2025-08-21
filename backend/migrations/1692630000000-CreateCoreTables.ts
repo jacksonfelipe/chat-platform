@@ -7,7 +7,14 @@ export class CreateCoreTables1692630000000 {
     await queryRunner.query(`
       CREATE TABLE IF NOT EXISTS tenants (
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
-        name text NOT NULL,
+        owner_id uuid REFERENCES users(id) ON DELETE SET NULL,
+        name text,
+        company_name text,
+        status text DEFAULT 'pending',
+        plan_id uuid REFERENCES plans(id) ON DELETE SET NULL,
+        activated_at timestamptz,
+        expires_at timestamptz,
+        lifetime boolean DEFAULT false,
         created_at timestamptz DEFAULT now()
       );
     `);
@@ -37,8 +44,12 @@ export class CreateCoreTables1692630000000 {
       CREATE TABLE IF NOT EXISTS api_keys (
         id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
         tenant_id uuid REFERENCES tenants(id) ON DELETE CASCADE,
-        key text NOT NULL UNIQUE,
+        key_id text NOT NULL UNIQUE,
+        key_hash text NOT NULL,
         name text,
+        scopes text[],
+        revoked_at timestamptz,
+        expires_at timestamptz,
         created_at timestamptz DEFAULT now()
       );
     `);
@@ -61,9 +72,60 @@ export class CreateCoreTables1692630000000 {
         created_at timestamptz DEFAULT now()
       );
     `);
+
+    await queryRunner.query(`
+      CREATE TABLE IF NOT EXISTS payments (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid REFERENCES tenants(id) ON DELETE CASCADE,
+        provider text,
+        provider_payment_id text,
+        amount_cents int,
+        currency text,
+        status text,
+        metadata jsonb,
+        created_at timestamptz DEFAULT now()
+      );
+    `);
+
+    await queryRunner.query(`
+      CREATE TABLE IF NOT EXISTS subscriptions (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid REFERENCES tenants(id) ON DELETE CASCADE,
+        provider text NOT NULL,
+        provider_subscription_id text,
+        status text,
+        current_period_end timestamptz,
+        trial_end timestamptz,
+        created_at timestamptz DEFAULT now(),
+        updated_at timestamptz
+      );
+    `);
+
+    await queryRunner.query(`
+      CREATE TABLE IF NOT EXISTS webhook_events (
+        id text PRIMARY KEY,
+        processed_at timestamptz
+      );
+    `);
+
+    await queryRunner.query(`
+      CREATE TABLE IF NOT EXISTS audit_logs (
+        id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+        tenant_id uuid REFERENCES tenants(id) ON DELETE SET NULL,
+        user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+        action text NOT NULL,
+        ip inet,
+        metadata jsonb,
+        created_at timestamptz DEFAULT now()
+      );
+    `);
   }
 
   public async down(queryRunner: QueryRunner): Promise<void> {
+    await queryRunner.query(`DROP TABLE IF EXISTS audit_logs`);
+    await queryRunner.query(`DROP TABLE IF EXISTS webhook_events`);
+    await queryRunner.query(`DROP TABLE IF EXISTS subscriptions`);
+    await queryRunner.query(`DROP TABLE IF EXISTS payments`);
     await queryRunner.query(`DROP TABLE IF EXISTS messages`);
     await queryRunner.query(`DROP TABLE IF EXISTS sessions`);
     await queryRunner.query(`DROP TABLE IF EXISTS api_keys`);

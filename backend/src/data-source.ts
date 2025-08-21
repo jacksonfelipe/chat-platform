@@ -6,6 +6,7 @@ import { Plan } from './entities/Plan';
 import { ApiKey } from './entities/ApiKey';
 import { Session } from './entities/Session';
 import { Message } from './entities/Message';
+import { Subscription } from './entities/Subscription';
 
 const type = (process.env.DB_TYPE as any) || 'postgres';
 
@@ -19,6 +20,6 @@ export const AppDataSource = new DataSource({
   database: process.env.DB_NAME,
   synchronize: false,
   logging: false,
-  entities: [User, Tenant, Plan, ApiKey, Session, Message],
+  entities: [User, Tenant, Plan, ApiKey, Session, Message, Subscription],
   migrations: [__dirname + '/../migrations/*.{js,ts}']
 });

@@ -1,10 +1,27 @@
-import { Router } from 'express';
+import express from 'express';
 import { AppDataSource } from '../data-source';
 import { Tenant } from '../entities/Tenant';
 import { ApiKey } from '../entities/ApiKey';
-import { v4 as uuidv4 } from 'uuid';
+import { generateApiKey, verifyApiKey, findApiKey } from '../lib/keys';
+import bcrypt from 'bcryptjs';
 
-const router = Router();
+const router = express.Router();
+
+// basic middleware to require API key for admin-like endpoints
+router.use(async (req, res, next) => {
+  const apiKey = (req.headers['x-api-key'] || req.query['api_key']) as string | undefined;
+  if (!apiKey) return res.status(401).send('missing_api_key');
+  try {
+    const meta = await findApiKey(apiKey);
+    if (!meta) return res.status(403).send('invalid_api_key');
+    // attach meta for handlers
+    (req as any).apiKeyMeta = meta;
+    next();
+  } catch (e) {
+    console.error('api key validation error', e);
+    return res.status(500).send('api_key_error');
+  }
+});
 
 router.post('/', async (req, res) => {
   const { name } = req.body;
@@ -18,9 +35,9 @@ router.post('/', async (req, res) => {
 router.get('/:tenant_id/keys', async (req, res) => {
   const { tenant_id } = req.params;
   const keyRepo = AppDataSource.getRepository(ApiKey);
-  const keys = await keyRepo.find({ where: { tenant: { id: tenant_id } }, relations: ['tenant'] });
+  const keys = await keyRepo.find({ where: { tenant: { id: tenant_id } } as any, relations: ['tenant'] });
   if (!keys) return res.status(404).json({ error: 'tenant_not_found' });
-  res.json(keys.map(k => ({ key_id: k.id, name: k.name })));
+  res.json(keys.map(k => ({ key_id: k.key_id, name: k.name, created_at: k.created_at, revoked_at: k.revoked_at, expires_at: k.expires_at, scopes: k.scopes })));
 });
 
 router.post('/:tenant_id/keys', async (req, res) => {
@@ -30,9 +47,10 @@ router.post('/:tenant_id/keys', async (req, res) => {
   const tenant = await tenantRepo.findOne({ where: { id: tenant_id } });
   if (!tenant) return res.status(404).json({ error: 'tenant_not_found' });
   const keyRepo = AppDataSource.getRepository(ApiKey);
-  const key = keyRepo.create({ key: uuidv4(), name, tenant });
+  const { token, key_id, hash } = await generateApiKey();
+  const key = keyRepo.create({ key_id, key_hash: hash, name, tenant });
   await keyRepo.save(key);
-  res.json({ key_id: key.id, key: key.key, name: key.name });
+  res.json({ key_id: key.key_id, key: token, name: key.name });
 });
 
 export default router;

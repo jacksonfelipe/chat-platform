@@ -31,9 +31,17 @@ __decorate([
     __metadata("design:type", Number)
 ], Plan.prototype, "seat_limit", void 0);
 __decorate([
-    (0, typeorm_1.Column)('decimal', { precision: 10, scale: 2, default: 0 }),
+    (0, typeorm_1.Column)('int', { default: 0 }),
+    __metadata("design:type", Number)
+], Plan.prototype, "price_cents", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'text', default: 'monthly' }),
     __metadata("design:type", String)
-], Plan.prototype, "price", void 0);
+], Plan.prototype, "interval", void 0);
+__decorate([
+    (0, typeorm_1.Column)({ type: 'jsonb', nullable: true }),
+    __metadata("design:type", Object)
+], Plan.prototype, "features", void 0);
 __decorate([
     (0, typeorm_1.CreateDateColumn)({ type: 'timestamptz' }),
     __metadata("design:type", Date)
