@@ -8,6 +8,7 @@
     "start:prod": "node dist/index.js",
     "dev": "ts-node-dev --respawn --transpile-only src/index.ts",
     "db:check": "ts-node ./scripts/check-db.ts",
+    "migrate": "npx typeorm-ts-node-commonjs migration:run -d src/data-source.ts",
     "test": "npx jest --runInBand --config ../jest.config.js '../test/**/*.test.ts'"
   },
   "dependencies": {

@@ -9,6 +9,7 @@
   },
   "scripts": {
     "test": "jest --runInBand",
-    "lint": "echo \"No linter configured; skipping lint step.\""
+    "lint": "echo \"No linter configured; skipping lint step.\"",
+    "migrate": "npx typeorm-ts-node-commonjs migration:run -d backend/src/data-source.ts"
   }
 }
