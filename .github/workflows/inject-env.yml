@@ -46,7 +46,7 @@ jobs:
           EOF
 
       - name: Upload .env.production artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: env-production
           path: .env.production

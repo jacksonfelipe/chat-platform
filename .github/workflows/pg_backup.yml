@@ -27,7 +27,7 @@ jobs:
           mkdir -p backups
           mv "$FILENAME" backups/
       - name: Upload backup artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v5
         with:
           name: pg-backup
           path: backups/
